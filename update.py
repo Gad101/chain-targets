@@ -5,9 +5,10 @@ environment variable (a GitHub secret) and is never written into the site.
 Targets known to be in hospital or jail with more than 60 s left are not
 re-checked until their timer is nearly up, so a pass only spends calls on
 targets whose status can actually change."""
-import json, os, time, urllib.request
+import json, os, time, urllib.error, urllib.request
 
 opener = urllib.request.build_opener(); opener.addheaders = [("User-Agent", "Mozilla/5.0 (chain-targets status page)")]; urllib.request.install_opener(opener)
+
 KEY = os.environ["TORN_API_KEY"]
 IDS = [l.strip() for l in open("targets.txt") if l.strip()]
 DELAY = 1.2  # 60 / 1.2 = 50 calls per minute
@@ -31,6 +32,12 @@ def get(uid):
         try:
             with urllib.request.urlopen(url, timeout=20) as r:
                 d = json.load(r)
+        except urllib.error.HTTPError as e:
+            # Torn reports its own errors as JSON with HTTP 200, so an HTTP error
+            # status comes from the firewall in front of the API. Show what it
+            # said in the log and stop, so the live page keeps its last good data.
+            body = e.read()[:500].decode("utf-8", "replace")
+            raise SystemExit(f"HTTP {e.code} from api.torn.com: {body}")
         except Exception as e:
             d = {"error": {"code": -1, "error": str(e)}}
         if d.get("error", {}).get("code") == 5:  # rate limited: wait and retry
