@@ -159,4 +159,34 @@ def render_png(rows, path):
 
 
 render_png(rows, "site/status.png")
+
+
+# ---------- b/<ID>.png: one small status badge per player, for each row of the forum table ----------
+def render_badges(rows, folder):
+    from PIL import Image, ImageDraw, ImageFont
+    os.makedirs(folder, exist_ok=True)
+    now = int(time.time())
+    font = ImageFont.load_default(size=12)
+    colours = {"Okay": "#2e7d32", "Hospital": "#c62828", "Jail": "#6a1b9a", "Federal": "#6a1b9a",
+               "Traveling": "#1565c0", "Abroad": "#1565c0"}
+    W, H = 92, 18
+    for r in rows:
+        state, label = r["state"], r["state"]
+        if state in ("Hospital", "Jail", "Federal") and r["until"] and r["until"] <= now:
+            state, label = "Okay", "Okay"
+        elif state in ("Hospital", "Jail"):
+            left = max(r["until"] - now, 0)
+            label = ("Hosp " if state == "Hospital" else "Jail ") + (
+                f"{left // 3600}h {left % 3600 // 60}m" if left >= 3600 else f"{left // 60}m")
+        elif state == "Error":
+            label = "?"
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([0, 0, W - 1, H - 1], radius=4, fill=colours.get(state, "#555555"))
+        tw = d.textlength(label, font=font)
+        d.text(((W - tw) / 2, 2), label, fill="#ffffff", font=font)
+        img.save(os.path.join(folder, f"{r['id']}.png"), optimize=True)
+
+
+render_badges(rows, "site/b")
 print(f"Wrote {len(rows)} targets using {calls} API calls")
