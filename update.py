@@ -104,7 +104,7 @@ function st(r,now){if((r.state=="Hospital"||r.state=="Jail"||r.state=="Federal")
 function draw(){if(!U)return;const now=Math.floor(Date.now()/1000);let ok=0,hosp=0;
  document.getElementById("t").innerHTML=R.map(r=>{const x=st(r,now);if(x.s=="Okay")ok++;if(x.s=="Hospital")hosp++;
   if(f!="all"&&x.s!=f)return"";const c=["Okay","Hospital","Jail","Federal","Traveling","Abroad"].includes(x.s)?x.s:"other";
-  return`<tr><td class="n">${esc(r.n)}</td><td><a href="https://www.torn.com/profiles.php?XID=${esc(r.id)}" target="_blank" rel="noopener">${esc(r.name)} [${esc(r.id)}]</a></td><td><span class="b ${c}">${esc(x.t)}</span></td><td><a href="https://www.torn.com/loader.php?sid=attack&user2ID=${esc(r.id)}" target="_blank" rel="noopener">Attack</a></td></tr>`}).join("");
+  return`<tr><td class="n">${esc(r.n)}</td><td><a href="https://www.torn.com/profiles.php?XID=${esc(r.id)}" target="_blank" rel="noopener">${esc(r.name)} [${esc(r.id)}]</a></td><td><span class="b ${c}">${esc(x.t)}</span></td><td><a href="https://www.torn.com/page.php?sid=attack&user2ID=${esc(r.id)}" target="_blank" rel="noopener">Attack</a></td></tr>`}).join("");
  document.getElementById("count").textContent=ok+" okay, "+hosp+" in hospital.";
  const a=now-U;document.getElementById("ago").textContent=a<60?"just now":fmt(a)+" ago"}
 async function load(){try{const r=await fetch("status.json?t="+Date.now(),{cache:"no-store"});const d=await r.json();R=d.rows;U=d.updated;draw()}catch(e){}}
@@ -114,4 +114,49 @@ load();setInterval(load,30000);setInterval(draw,1000)}
 """
 with open("site/index.html", "w") as fh:
     fh.write(page)
+
+
+# ---------- status.png: the same list as an image, for embedding in the forum post ----------
+def render_png(rows, path):
+    from PIL import Image, ImageDraw, ImageFont
+    now = int(time.time())
+    F = lambda s: ImageFont.load_default(size=s)
+    f_row, f_head, f_small = F(13), F(16), F(11)
+    COLS, RH, W, TOP = 2, 19, 640, 48
+    per_col = (len(rows) + COLS - 1) // COLS
+    H = TOP + per_col * RH + 10
+    img = Image.new("RGB", (W, H), "#191919")
+    d = ImageDraw.Draw(img)
+    ok = sum(1 for r in rows if r["state"] == "Okay" or (r["state"] in ("Hospital", "Jail") and r["until"] <= now))
+    hosp = sum(1 for r in rows if r["state"] == "Hospital" and r["until"] > now)
+    d.text((10, 8), f"{ok} okay   {hosp} in hospital", fill="#ffffff", font=f_head)
+    d.text((10, 29), "Updated " + time.strftime("%H:%M", time.gmtime(now)) + " TCT. Hospital times are as of this update.",
+           fill="#999999", font=f_small)
+    colours = {"Okay": "#2e7d32", "Hospital": "#c62828", "Jail": "#6a1b9a", "Federal": "#6a1b9a",
+               "Traveling": "#1565c0", "Abroad": "#1565c0"}
+    cw = W // COLS
+    for k, r in enumerate(rows):
+        x, y = (k // per_col) * cw + 8, TOP + (k % per_col) * RH
+        state, label = r["state"], r["state"]
+        if state in ("Hospital", "Jail", "Federal") and r["until"] and r["until"] <= now:
+            state, label = "Okay", "Okay"
+        elif state in ("Hospital", "Jail"):
+            left = r["until"] - now
+            label = ("Hosp " if state == "Hospital" else "Jail ") + (
+                f"{left // 3600}h {left % 3600 // 60}m" if left >= 3600 else f"{max(left, 0) // 60}m")
+        elif state == "Abroad":
+            label = "Abroad"
+        if k % 2:
+            d.rectangle([x - 6, y, x + cw - 10, y + RH - 1], fill="#1f1f1f")
+        d.text((x, y + 3), f"{r['n']}", fill="#777777", font=f_row)
+        name = r["name"] if len(r["name"]) <= 17 else r["name"][:16] + "…"
+        d.text((x + 30, y + 3), name, fill="#dddddd", font=f_row)
+        bw = int(d.textlength(label, font=f_small)) + 12
+        bx = x + cw - 18 - bw
+        d.rounded_rectangle([bx, y + 2, bx + bw, y + RH - 3], radius=3, fill=colours.get(state, "#555555"))
+        d.text((bx + 6, y + 4), label, fill="#ffffff", font=f_small)
+    img.save(path, optimize=True)
+
+
+render_png(rows, "site/status.png")
 print(f"Wrote {len(rows)} targets using {calls} API calls")
