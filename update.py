@@ -7,6 +7,7 @@ re-checked until their timer is nearly up, so a pass only spends calls on
 targets whose status can actually change."""
 import json, os, time, urllib.request
 
+opener = urllib.request.build_opener(); opener.addheaders = [("User-Agent", "Mozilla/5.0 (chain-targets status page)")]; urllib.request.install_opener(opener)
 KEY = os.environ["TORN_API_KEY"]
 IDS = [l.strip() for l in open("targets.txt") if l.strip()]
 DELAY = 1.2  # 60 / 1.2 = 50 calls per minute
