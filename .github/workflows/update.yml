@@ -1,18 +1,14 @@
-name: Update target statuses
+name: Publish status page
 
-# Each run does one pass (at most ~2 minutes at 50 API calls/minute), publishes
-# the page, then starts the next run straight away. The 5-minute schedule only
-# restarts the loop if it ever stops.
+# The laptop does the Torn API checks, pushes the finished page to the "site"
+# branch and starts this run, which only publishes it.
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
-  actions: write   # lets a run start the next run
 
 # At most one run at a time, plus one waiting.
 concurrency:
@@ -20,28 +16,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  update:
+  publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: pip install pillow
-      - run: python update.py
-        env:
-          TORN_API_KEY: ${{ secrets.TORN_API_KEY }}
+          ref: site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: .
       - id: deploy
         uses: actions/deploy-pages@v4
-      - name: Start next pass
-        run: gh workflow run update.yml --ref "${{ github.ref_name }}"
-        env:
-          GH_TOKEN: ${{ github.token }}

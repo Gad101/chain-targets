@@ -13,10 +13,13 @@ KEY = os.environ["TORN_API_KEY"]
 IDS = [l.strip() for l in open("targets.txt") if l.strip()]
 DELAY = 1.2  # 60 / 1.2 = 50 calls per minute
 
-# Previous pass's results, read from the live site (empty on the first run).
+# Previous pass's results: the local copy if there is one, else the live site.
 prev = {}
 owner, _, repo = os.environ.get("GITHUB_REPOSITORY", "/").partition("/")
-if owner and repo:
+if os.path.exists("site/status.json"):
+    with open("site/status.json") as fh:
+        prev = {row["id"]: row for row in json.load(fh)["rows"]}
+elif owner and repo:
     try:
         url = f"https://{owner.lower()}.github.io/{repo}/status.json?t={int(time.time())}"
         with urllib.request.urlopen(url, timeout=15) as r:
@@ -47,13 +50,23 @@ def get(uid):
     return d
 
 
+# TARGET_BATCH=0 checks targets 1-50, 1 checks 51-100, and so on; the rest keep
+# their previous result. Without it (or without previous results) all are checked.
+batch = os.environ.get("TARGET_BATCH")
+lo = int(batch) * 50 if batch and prev else 0
+hi = lo + 50 if batch and prev else len(IDS)
+
 rows, calls = [], 0
 for i, uid in enumerate(IDS, 1):
     old = prev.get(uid)
     now = int(time.time())
+    if not lo < i <= hi and old:
+        rows.append({**old, "n": i})
+        continue
     if old and old["state"] in ("Hospital", "Jail") and old.get("until", 0) > now + 60:
         rows.append({**old, "n": i})  # still locked up: reuse, no API call
         continue
+    started = time.time()
     d = get(uid)
     calls += 1
     if "error" in d:
@@ -66,7 +79,7 @@ for i, uid in enumerate(IDS, 1):
         rows.append({"n": i, "id": uid, "name": d.get("name", "?"), "state": s.get("state", "?"),
                      "desc": s.get("description", ""), "until": s.get("until", 0) or 0,
                      "checked": int(time.time())})
-    time.sleep(DELAY)
+    time.sleep(max(0, started + DELAY - time.time()))  # DELAY between call starts, not after each reply
 
 os.makedirs("site", exist_ok=True)
 with open("site/status.json", "w") as fh:
