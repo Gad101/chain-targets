@@ -82,8 +82,23 @@ for i, uid in enumerate(IDS, 1):
     time.sleep(max(0, started + DELAY - time.time()))  # DELAY between call starts, not after each reply
 
 os.makedirs("site", exist_ok=True)
-with open("site/status.json", "w") as fh:
-    json.dump({"updated": int(time.time()), "rows": rows}, fh)
+
+
+def publish(path, write):
+    # Write beside the target, then swap it in, so a reader never sees a half-written file.
+    tmp = path + ".tmp"
+    write(tmp)
+    os.replace(tmp, path)
+
+
+def write_text(text):
+    def write(p):
+        with open(p, "w") as fh:
+            fh.write(text)
+    return write
+
+
+publish("site/status.json", write_text(json.dumps({"updated": int(time.time()), "rows": rows})))
 
 page = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -125,8 +140,7 @@ document.querySelectorAll(".f button").forEach(b=>b.addEventListener("click",()=
 load();setInterval(load,30000);setInterval(draw,1000)}
 </script></body></html>
 """
-with open("site/index.html", "w") as fh:
-    fh.write(page)
+publish("site/index.html", write_text(page))
 
 
 # ---------- status.png: the same list as an image, for embedding in the forum post ----------
@@ -168,7 +182,7 @@ def render_png(rows, path):
         bx = x + cw - 18 - bw
         d.rounded_rectangle([bx, y + 2, bx + bw, y + RH - 3], radius=3, fill=colours.get(state, "#555555"))
         d.text((bx + 6, y + 4), label, fill="#ffffff", font=f_small)
-    img.save(path, optimize=True)
+    publish(path, lambda p: img.save(p, "PNG", optimize=True))
 
 
 render_png(rows, "site/status.png")
@@ -198,7 +212,7 @@ def render_badges(rows, folder):
         d.rounded_rectangle([0, 0, W - 1, H - 1], radius=4, fill=colours.get(state, "#555555"))
         tw = d.textlength(label, font=font)
         d.text(((W - tw) / 2, 2), label, fill="#ffffff", font=font)
-        img.save(os.path.join(folder, f"{r['id']}.png"), optimize=True)
+        publish(os.path.join(folder, f"{r['id']}.png"), lambda p: img.save(p, "PNG", optimize=True))
 
 
 render_badges(rows, "site/b")
