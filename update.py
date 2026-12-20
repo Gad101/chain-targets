@@ -57,6 +57,7 @@ lo = int(batch) * 50 if batch and prev else 0
 hi = lo + 50 if batch and prev else len(IDS)
 
 rows, calls = [], 0
+next_at = time.time()
 for i, uid in enumerate(IDS, 1):
     old = prev.get(uid)
     now = int(time.time())
@@ -66,7 +67,6 @@ for i, uid in enumerate(IDS, 1):
     if old and old["state"] in ("Hospital", "Jail") and old.get("until", 0) > now + 60:
         rows.append({**old, "n": i})  # still locked up: reuse, no API call
         continue
-    started = time.time()
     d = get(uid)
     calls += 1
     if "error" in d:
@@ -79,7 +79,10 @@ for i, uid in enumerate(IDS, 1):
         rows.append({"n": i, "id": uid, "name": d.get("name", "?"), "state": s.get("state", "?"),
                      "desc": s.get("description", ""), "until": s.get("until", 0) or 0,
                      "checked": int(time.time())})
-    time.sleep(max(0, started + DELAY - time.time()))  # DELAY between call starts, not after each reply
+    # Calls run on a fixed 1.2 s timeline, so a late wake-up is made up on the next
+    # wait instead of adding up; after a long stall (e.g. rate limit) it restarts from now.
+    next_at = max(next_at + DELAY, time.time())
+    time.sleep(max(0, next_at - time.time()))
 
 os.makedirs("site", exist_ok=True)
 
